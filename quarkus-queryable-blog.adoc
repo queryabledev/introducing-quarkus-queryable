@@ -125,7 +125,8 @@ import io.quarkiverse.queryable.runtime.QueryableRsListener;
 @ApplicationScoped
 public class GuestListener implements QueryableRsListener<Guest> {
 
-    private static final Logger LOG = Logger.getLogger(GuestListener.class);
+    @Inject
+    Logger log;
 
     @Inject
     SecurityIdentity identity;
@@ -145,7 +146,7 @@ public class GuestListener implements QueryableRsListener<Guest> {
 
     @PostPersist
     void recordCreation(Guest guest) {
-        LOG.infof("Created guest %s by %s", guest.id, guest.createdBy);
+        log.infof("Created guest %s by %s", guest.id, guest.createdBy);
     }
 }
 ----

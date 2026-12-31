@@ -6,11 +6,33 @@ With [Quarkus Queryable](https://queryable.dev/), you can declare those collecti
 
 Queryable supports **Quarkus 3 and Quarkus 4**, with a separate extension release line for each. It also works in **multi-module Maven applications**. Entities can live in separate modules as long as the application depends on those modules and Quarkus indexing and Hibernate ORM can discover them. [Quarkiverse documentation](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html)
 
-## Start with a Guest entity
+## Start with a guest entity
 
-Add `io.quarkiverse.queryable:quarkus-queryable` to a Quarkus application with a Hibernate ORM JDBC driver and a JSON provider. The examples below use REST Jackson and the Queryable 4.0.8 API. Check the release line for your Quarkus version before adding the dependency. [Installation guide](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html#installation)
+These examples use Quarkus 4.0.2.1, Queryable 4.0.8, REST Jackson and a JDBC driver. Add `io.quarkus:quarkus-rest-jackson` and the driver for your database, then add Queryable. For Quarkus 3, pick the corresponding extension release. [Installation guide](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html#installation)
+
+```xml
+<dependency>
+    <groupId>io.quarkiverse.queryable</groupId>
+    <artifactId>quarkus-queryable</artifactId>
+    <version>4.0.8</version>
+</dependency>
+```
 
 ```java
+package org.acme.guests;
+
+import java.time.Instant;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
+import io.quarkus.hibernate.orm.panache.PanacheEntity;
+import io.quarkiverse.queryable.runtime.Q;
+import io.quarkiverse.queryable.runtime.QLike;
+import io.quarkiverse.queryable.runtime.QList;
+import io.quarkiverse.queryable.runtime.QOrderBy;
+import io.quarkiverse.queryable.runtime.QRs;
+
 @Entity
 @Table(name = "guests")
 @QRs("/api/guests")
@@ -37,7 +59,7 @@ public class Guest extends PanacheEntity {
 }
 ```
 
-`@QRs` sets the base path. Queryable handles `GET /api/guests`. REST Data Panache supplies `POST /api/guests`, `GET /api/guests/{id}`, `PUT /api/guests/{id}`, `DELETE /api/guests/{id}`, and `GET /api/guests/count`. [Generated behavior](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html#_generated_behavior)
+`@QRs` sets the base path. Queryable handles `GET /api/guests`. REST Data Panache supplies `POST /api/guests`, `GET /api/guests/{id}`, `PUT /api/guests/{id}`, `DELETE /api/guests/{id}`, and `GET /api/guests/count`. [Generated behavior](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html)
 
 | Request | What it returns |
 | --- | --- |
@@ -50,13 +72,15 @@ public class Guest extends PanacheEntity {
 | `GET /api/guests?orderBy=surname%20desc,id%20asc&startRow=0&pageSize=10` | The first ten rows ordered by surname descending, with ID breaking ties |
 | `GET /api/guests?like.surname=ross&fields=id,name,surname` | Matching guests with only the requested properties in the JSON response |
 
-By default, the collection uses `@QOrderBy`. A request can replace that ordering with `orderBy`. For a filtered total, read the collection response’s `listSize` header. The standalone `/count` route serves the REST Data count and does not apply the collection’s filters. [Queryable documentation](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html) · [Collection projections](https://queryable.dev/docs/quarkus-queryable.html#collection-projections)
+By default, the collection uses `@QOrderBy`. A request can replace that ordering with `orderBy`. For a filtered total, read the collection response’s `listSize` header. The standalone `/count` route returns the REST Data total for the whole collection. [Queryable documentation](https://docs.quarkiverse.io/quarkus-queryable/dev/index.html). [Collection projections](https://queryable.dev/docs/quarkus-queryable.html#collection-projections)
 
 ## Record who created a guest
 
-The directory should get its creation timestamp and author from the server. An application-scoped listener can set both just before persistence and log the generated ID after the write. With the HTTP policy shown below in place, `SecurityIdentity` represents the authenticated caller, whether Quarkus resolved that identity from a browser login or an API token.
+A CDI listener can set the creation timestamp and author before persistence and log the generated ID after the write. With the HTTP policy shown below in place, `SecurityIdentity` represents the authenticated caller, whether Quarkus resolved that identity from a browser login or an API token.
 
 ```java
+package org.acme.guests;
+
 import java.time.Instant;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -67,12 +91,14 @@ import org.jboss.logging.Logger;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkiverse.queryable.runtime.PostPersist;
 import io.quarkiverse.queryable.runtime.PrePersist;
+import io.quarkiverse.queryable.runtime.PreUpdate;
 import io.quarkiverse.queryable.runtime.QueryableRsListener;
 
 @ApplicationScoped
 public class GuestListener implements QueryableRsListener<Guest> {
 
-    private static final Logger LOG = Logger.getLogger(GuestListener.class);
+    @Inject
+    Logger log;
 
     @Inject
     SecurityIdentity identity;
@@ -83,22 +109,41 @@ public class GuestListener implements QueryableRsListener<Guest> {
         guest.createdBy = identity.getPrincipal().getName();
     }
 
+    @PreUpdate
+    void preserveCreation(Guest guest) {
+        Guest stored = Guest.findById(guest.id);
+        guest.createdAt = stored.createdAt;
+        guest.createdBy = stored.createdBy;
+    }
+
     @PostPersist
     void recordCreation(Guest guest) {
-        LOG.infof("Created guest %s by %s", guest.id, guest.createdBy);
+        log.infof("Created guest %s by %s", guest.id, guest.createdBy);
     }
 }
 ```
 
-The listener sets both values on creation. To preserve `createdAt` and `createdBy` on a PUT, restore them from the stored record in `@PreUpdate`.
+On `POST`, the listener sets both fields from server-side values. On `PUT`, it copies the original values from the stored guest.
 
-Queryable also exposes pre and post callbacks for updates, deletes, fetches and lists. These are REST callbacks. Other write paths, such as a batch job that calls Hibernate directly, need their own way to set the audit fields. When Queryable registers a post callback in an active transaction, it runs after a successful commit. Use the write transaction itself for an audit record that must commit atomically with the guest. [REST lifecycle](https://docs.quarkiverse.io/quarkus-queryable/dev/lifecycle.html)
+Queryable also exposes pre and post callbacks for updates, deletes, fetches and lists. These are REST callbacks. Other write paths, such as a batch job that calls Hibernate directly, need their own way to set the audit fields. If a transaction is active when Queryable registers a post callback, the callback runs after commit. Otherwise it runs immediately. Use the write transaction itself for an audit record that must commit atomically with the guest. [REST lifecycle](https://docs.quarkiverse.io/quarkus-queryable/dev/lifecycle.html)
 
 ## Activate a filter only when the caller asks for it
 
 Suppose the directory adds a “recent guests” view. It should show records created in the past seven days, and users should still be able to narrow the results by surname. One CDI bean can contribute that extra condition to the same collection. The example uses a UTC cutoff computed once per request.
 
 ```java
+package org.acme.guests;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
+
+import io.quarkiverse.queryable.runtime.QueryableFilter;
+import io.quarkiverse.queryable.runtime.QueryableFilterContext;
+
 @ApplicationScoped
 public class GuestDirectoryFilter implements QueryableFilter<Guest> {
 
@@ -157,6 +202,22 @@ If two staff members edit the same guest, consider a JPA `@Version` field. Hiber
 A city summary has a different shape from a guest record. Hibernate can map one row per city to a read model. Give the mapping a stable identifier and annotate it with Queryable just as you would a regular entity.
 
 ```java
+package org.acme.guests;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+
+import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.Subselect;
+import org.hibernate.annotations.Synchronize;
+
+import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+import io.quarkiverse.queryable.runtime.Q;
+import io.quarkiverse.queryable.runtime.QList;
+import io.quarkiverse.queryable.runtime.QOrderBy;
+import io.quarkiverse.queryable.runtime.QRs;
+
 @Entity
 @Immutable
 @Subselect("""
@@ -192,7 +253,7 @@ quarkus.http.auth.permission.guest-stats.methods=GET,HEAD
 quarkus.http.auth.permission.guest-stats.policy=guest-staff
 ```
 
-With those paths matched, Quarkus denies requests whose methods aren’t allowed by the permission. [Quarkus HTTP authorization](https://quarkus.io/guides/security-authorize-web-endpoints) · [Q Restaurant read models](https://github.com/queryabledev/q_restaurant_tutorial/blob/main/tutorial_en.md#10-aggregates-and-custom-resources)
+With those paths matched, Quarkus denies requests whose methods aren’t allowed by the permission. [Quarkus HTTP authorization](https://quarkus.io/guides/security-authorize-web-endpoints). [Q Restaurant read models](https://github.com/queryabledev/q_restaurant_tutorial/blob/main/tutorial_en.md#10-aggregates-and-custom-resources)
 
 ## Try it on one collection
 
