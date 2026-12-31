@@ -1,10 +1,12 @@
 ---
 layout: post
 title: Introducing Quarkus Queryable
-tags: extension
+tags: extension hibernate jpa criteria-query rest-api
 synopsis: Add collection filters, REST lifecycle hooks, and read models to a Quarkus guest directory.
 author: Fiorenzo Pizza
 ---
+
+image::logo.svg[Queryable logo,720,align=center]
 
 A guest directory starts with a few ordinary requests. Find everyone whose surname contains “ross”. Show only active guests. Record who created a guest and when. Later, someone asks for a report that counts guests by city.
 

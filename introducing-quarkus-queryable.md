@@ -1,5 +1,7 @@
 # Introducing Quarkus Queryable
 
+![Queryable logo](logo.svg)
+
 A guest directory starts with a few ordinary requests. Find everyone whose surname contains “ross”. Show only active guests. Record who created a guest and when. Later, someone asks for a report that counts guests by city.
 
 With [Quarkus Queryable](https://queryable.dev/), you can declare those collection filters on a JPA entity and plug in application behavior where you need it. The extension generates its integration during Quarkus augmentation. At runtime, Queryable builds predicates for the collection endpoint, and Hibernate ORM REST Data with Panache provides the standard CRUD routes.
