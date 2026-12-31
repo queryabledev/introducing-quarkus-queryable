@@ -3,7 +3,7 @@ layout: post
 title: Introducing Quarkus Queryable
 tags: extension
 synopsis: Add collection filters, REST lifecycle hooks, and read models to a Quarkus guest directory.
-author: AUTHOR_KEY
+author: Fiorenzo Pizza
 ---
 
 A guest directory starts with a few ordinary requests. Find everyone whose surname contains “ross”. Show only active guests. Record who created a guest and when. Later, someone asks for a report that counts guests by city.
