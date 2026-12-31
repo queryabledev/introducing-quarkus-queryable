@@ -302,4 +302,6 @@ Start with an entity that already needs a searchable list. Add `@QRs` and one fi
 * https://github.com/queryabledev/quarkus-queryable-multimodule-tutorial[Queryable in a multi-module application]
 * https://github.com/queryabledev/q_restaurant_tutorial[Q Restaurant booking application]
 
+https://queryable.dev/index.html[Official Queryable website]
+
 https://docs.quarkiverse.io/quarkus-queryable/dev/[Official Quarkus Queryable documentation]
